@@ -149,7 +149,9 @@ export class TaskDetailModal extends Modal {
 		this.titleInputEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Enter") {
 				event.preventDefault();
+				// Blur saves the title; close once that save has landed.
 				this.titleInputEl.blur();
+				void this.pendingCommit.then(() => this.close());
 			} else if (event.key === "Escape") {
 				event.preventDefault();
 				this.titleInputEl.value = this.shownTitle();
