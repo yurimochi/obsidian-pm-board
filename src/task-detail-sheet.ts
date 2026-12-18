@@ -1,4 +1,4 @@
-import { App, Modal, Notice, setIcon, TFile } from "obsidian";
+import { App, Modal, Notice, Platform, setIcon, TFile } from "obsidian";
 import { BoardConfig } from "./board-config";
 import {
 	drawIcon,
@@ -102,45 +102,66 @@ export class TaskDetailSheet extends Modal {
 	/**
 	 * The description sits low in a sheet that can already run to 85% of the
 	 * viewport, and the on-screen keyboard can cover it entirely; Obsidian's
-	 * modal doesn't reposition for that on its own. `visualViewport` reports
-	 * the space the keyboard actually leaves, so the sheet is capped to that
-	 * instead of its usual max-height, and the field is scrolled into what's
-	 * left, while focused.
+	 * modal doesn't reposition for that on its own. How much the keyboard
+	 * covers is read from every signal available, because Obsidian's iOS
+	 * webview doesn't reliably report it through any single one:
+	 * `visualViewport`, Capacitor's keyboard events, Obsidian's own
+	 * `--keyboard-height` variable. When none reports anything, a phone is
+	 * assumed to have a keyboard about 45% of the screen tall. The modal
+	 * container is then lifted by that much and the sheet capped to what
+	 * remains, while the description is focused.
 	 */
 	private avoidKeyboard(): void {
-		const viewport = window.visualViewport;
-		if (!viewport) return;
+		this.clearKeyboardOffset();
+		let capacitorHeight = 0;
 		const reposition = (): void => {
-			// On iOS the keyboard overlays the layout viewport instead of
-			// resizing it, so the modal's flex-centred container still spans
-			// the area under the keyboard. Pin the container to the visual
-			// viewport so the sheet centres in what is actually visible.
-			const containerStyle = this.containerEl.style;
-			containerStyle.setProperty("top", `${viewport.offsetTop}px`, "important");
-			containerStyle.setProperty("bottom", "auto", "important");
-			containerStyle.setProperty("height", `${viewport.height}px`, "important");
-			this.modalEl.style.setProperty(
-				"max-height",
-				`${Math.max(200, viewport.height - 32)}px`,
-			);
+			const viewport = window.visualViewport;
+			const viewportCovered = viewport
+				? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+				: 0;
+			const cssHeight =
+				parseFloat(getComputedStyle(document.body).getPropertyValue("--keyboard-height")) ||
+				0;
+			let covered = Math.max(viewportCovered, capacitorHeight, cssHeight);
+			if (covered < 80 && Platform.isPhone) covered = window.innerHeight * 0.45;
+			this.containerEl.addClass("pmb-kb-open");
+			this.containerEl.setCssProps({
+				"--pmb-kb-covered": `${covered}px`,
+				"--pmb-kb-sheet-max": `${Math.max(200, window.innerHeight - covered - 32)}px`,
+			});
 			this.descriptionEl.scrollIntoView({ block: "center", behavior: "smooth" });
 		};
-		this.clearKeyboardOffset();
-		viewport.addEventListener("resize", reposition);
-		viewport.addEventListener("scroll", reposition);
-		this.keyboardListener = reposition;
+		const onKeyboardShow = (event: Event): void => {
+			capacitorHeight = (event as Event & { keyboardHeight?: number }).keyboardHeight ?? 0;
+			reposition();
+		};
+		const onKeyboardHide = (): void => {
+			capacitorHeight = 0;
+			reposition();
+		};
+		window.visualViewport?.addEventListener("resize", reposition);
+		window.visualViewport?.addEventListener("scroll", reposition);
+		window.addEventListener("keyboardWillShow", onKeyboardShow);
+		window.addEventListener("keyboardDidShow", onKeyboardShow);
+		window.addEventListener("keyboardWillHide", onKeyboardHide);
+		this.keyboardListener = (): void => {
+			window.visualViewport?.removeEventListener("resize", reposition);
+			window.visualViewport?.removeEventListener("scroll", reposition);
+			window.removeEventListener("keyboardWillShow", onKeyboardShow);
+			window.removeEventListener("keyboardDidShow", onKeyboardShow);
+			window.removeEventListener("keyboardWillHide", onKeyboardHide);
+		};
+		reposition();
 		// The keyboard's own show animation hasn't resolved by the time focus fires.
 		window.setTimeout(reposition, 300);
 	}
 
 	private clearKeyboardOffset(): void {
 		if (this.keyboardListener) {
-			window.visualViewport?.removeEventListener("resize", this.keyboardListener);
-			window.visualViewport?.removeEventListener("scroll", this.keyboardListener);
+			this.keyboardListener();
 			this.keyboardListener = null;
 		}
-		for (const prop of ["top", "bottom", "height"]) this.containerEl.style.removeProperty(prop);
-		this.modalEl.style.removeProperty("max-height");
+		this.containerEl.removeClass("pmb-kb-open");
 	}
 
 	private async commitDescription(): Promise<void> {

@@ -2366,3 +2366,15 @@
 	color: var(--text-muted);
 	font-variant-numeric: tabular-nums;
 }
+
+/* Mobile task sheet while the description is focused: lift the modal
+   container above the on-screen keyboard and cap the sheet to what is left
+   (values set from task-detail-sheet.ts). */
+.modal-container.pmb-kb-open {
+	bottom: var(--pmb-kb-covered) !important;
+	height: auto !important;
+}
+
+.modal-container.pmb-kb-open .pmb-task-sheet.modal {
+	max-height: var(--pmb-kb-sheet-max);
+}
