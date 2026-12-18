@@ -1,6 +1,6 @@
 {
   "name": "obsidian-pm-board",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Project management board views for Obsidian Bases",
   "main": "main.js",
   "scripts": {
