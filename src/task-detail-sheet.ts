@@ -111,6 +111,14 @@ export class TaskDetailSheet extends Modal {
 		const viewport = window.visualViewport;
 		if (!viewport) return;
 		const reposition = (): void => {
+			// On iOS the keyboard overlays the layout viewport instead of
+			// resizing it, so the modal's flex-centred container still spans
+			// the area under the keyboard. Pin the container to the visual
+			// viewport so the sheet centres in what is actually visible.
+			const containerStyle = this.containerEl.style;
+			containerStyle.setProperty("top", `${viewport.offsetTop}px`, "important");
+			containerStyle.setProperty("bottom", "auto", "important");
+			containerStyle.setProperty("height", `${viewport.height}px`, "important");
 			this.modalEl.style.setProperty(
 				"max-height",
 				`${Math.max(200, viewport.height - 32)}px`,
@@ -119,6 +127,7 @@ export class TaskDetailSheet extends Modal {
 		};
 		this.clearKeyboardOffset();
 		viewport.addEventListener("resize", reposition);
+		viewport.addEventListener("scroll", reposition);
 		this.keyboardListener = reposition;
 		// The keyboard's own show animation hasn't resolved by the time focus fires.
 		window.setTimeout(reposition, 300);
@@ -127,8 +136,10 @@ export class TaskDetailSheet extends Modal {
 	private clearKeyboardOffset(): void {
 		if (this.keyboardListener) {
 			window.visualViewport?.removeEventListener("resize", this.keyboardListener);
+			window.visualViewport?.removeEventListener("scroll", this.keyboardListener);
 			this.keyboardListener = null;
 		}
+		for (const prop of ["top", "bottom", "height"]) this.containerEl.style.removeProperty(prop);
 		this.modalEl.style.removeProperty("max-height");
 	}
 
